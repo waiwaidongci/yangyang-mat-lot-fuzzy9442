@@ -27,6 +27,8 @@ out/
 .parcel-cache/
 coverage/
 *.pyc
+.pytest_cache/
+ruff_cache/
 venv/
 target/
 *.o

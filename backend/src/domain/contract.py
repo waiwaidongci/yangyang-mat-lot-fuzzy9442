@@ -1,5 +1,9 @@
 """Input contract for 运动地垫底纹分级."""
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
+
+from src.domain.sampling import DEFAULT_POLICY, POLICIES
 
 
 SLUG = 'yangyang-mat-lot-fuzzy'
@@ -28,6 +32,13 @@ class Observation(BaseModel):
 class Parameters(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
     fuzziness: float = Field(2, ge=1.4, le=2.8)
+    # 校验样本抽取策略：representative_first（默认，三档保底代表）或 proportional（占比优先）。
+    sampling_policy: Literal["representative_first", "proportional"] = DEFAULT_POLICY
+    # 留空时按整批 20% 抽取（180 片 -> 36，与旧 holdout 规模一致）。
+    validation_sample_size: int | None = Field(default=None, ge=3, le=180)
+
+    def sampling_policy_value(self) -> str:
+        return self.sampling_policy if self.sampling_policy in POLICIES else DEFAULT_POLICY
 
 
 def normalize(rows):

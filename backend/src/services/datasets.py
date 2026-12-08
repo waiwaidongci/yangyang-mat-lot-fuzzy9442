@@ -3,8 +3,10 @@ import json
 
 from src.database import pool
 from src.domain.contract import MIN_ROWS, normalize
+from src.domain.identity import lot_fingerprint
 from src.errors import Problem
 from src.models import audit, datasets
+from src.services import lots as lots_service
 
 
 def prepare(data):
@@ -22,12 +24,27 @@ def prepare(data):
 
 def ingest(data, actor_id):
     rows, checksum = prepare(data)
+    fingerprint = lot_fingerprint(rows)
     with pool.connection() as conn:
-        item, created = datasets.insert(conn, data.name, checksum, rows, actor_id)
+        item, created = datasets.insert(
+            conn, data.name, checksum, rows, actor_id, lot_fingerprint=fingerprint
+        )
         if item["checksum"] != checksum:
             raise Problem(409, "dataset_name_conflict", "That name already identifies different observations.")
+        # Register/link the physical lot so renumbered re-imports share identity.
+        lot, lot_info = lots_service.link_import(
+            conn, dataset_id=item["id"], name=data.name, rows=rows
+        )
+        datasets.attach_lot(conn, item["id"], lot["fingerprint"])
         if created:
-            audit.record(conn, actor_id, "dataset.ingested", item["id"], {"rows": len(rows), "checksum": checksum})
+            audit.record(conn, actor_id, "dataset.ingested", item["id"],
+                         {"rows": len(rows), "checksum": checksum,
+                          "lot_fingerprint": lot["fingerprint"],
+                          "lot_created": lot_info["created"]})
+        else:
+            audit.record(conn, actor_id, "dataset.relinked", item["id"],
+                         {"rows": len(rows), "lot_fingerprint": lot["fingerprint"],
+                          "renumbered": lot_info["renumbered"]})
     return item
 
 

@@ -10,6 +10,7 @@ from src.models import datasets, users
 from src.schemas.datasets import DatasetInput
 from src.security import password_digest
 from src.services.datasets import prepare
+from src.services.lots import link_import
 
 
 def seed():
@@ -20,9 +21,13 @@ def seed():
         for role in Role:
             if users.by_username(conn, role.value) is None:
                 users.insert(conn, role.value, role.value, password_digest(settings.demo_password))
-        datasets.insert(conn, SAMPLE_FILE, checksum, rows, None)
+        item, _created = datasets.insert(conn, SAMPLE_FILE, checksum, rows, None)
+        lot, lot_info = link_import(conn, dataset_id=item["id"], name=SAMPLE_FILE, rows=rows)
+        datasets.attach_lot(conn, item["id"], lot["fingerprint"])
         return conn.execute(
-            "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM datasets) AS datasets"
+            "SELECT (SELECT count(*) FROM users) AS users, "
+            "(SELECT count(*) FROM datasets) AS datasets, "
+            "(SELECT count(*) FROM physical_lots) AS lots"
         ).fetchone()
 
 
